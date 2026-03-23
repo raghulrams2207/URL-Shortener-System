@@ -1,0 +1,111 @@
+import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Scanner;
+
+public class TinyURLServer {
+
+    static Map<String, String> urlMap = new HashMap<>();
+
+    public static void main(String[] args) throws Exception {
+
+        Scanner sc = new Scanner(System.in);
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(8000), 0);
+        server.createContext("/", new RedirectHandler());
+        server.setExecutor(null);
+        server.start();
+
+        System.out.println("🚀 Server Started at http://localhost:8000");
+        System.out.println("Commands: 'show' → display URLs, 'stop' → exit");
+
+        while (true) {
+
+            System.out.print("\nEnter Original URL (or command): ");
+            String input = sc.nextLine();
+
+            // 🔴 STOP COMMAND
+            if (input.equalsIgnoreCase("stop")) {
+                System.out.println("🛑 Server Stopped.");
+                server.stop(0);
+                break;
+            }
+
+            // 🔵 SHOW COMMAND
+            if (input.equalsIgnoreCase("show")) {
+
+                if (urlMap.isEmpty()) {
+                    System.out.println("No URLs stored.");
+                } else {
+                    System.out.println("\nStored TinyURLs:");
+                    for (Map.Entry<String, String> entry : urlMap.entrySet()) {
+                        System.out.println("http://localhost:8000/" + entry.getKey() 
+                                           + " -> " + entry.getValue());
+                    }
+                }
+                continue;
+            }
+
+            // ✅ VALIDATION
+            if (!input.startsWith("http://") && !input.startsWith("https://")) {
+                System.out.println("❌ Invalid URL!");
+                continue;
+            }
+
+            String originalURL = input;
+
+            System.out.print("Enter Short Key: ");
+            String key = sc.nextLine();
+
+            if (key.equalsIgnoreCase("stop")) {
+                System.out.println("🛑 Server Stopped.");
+                server.stop(0);
+                break;
+            }
+
+            if (urlMap.containsKey(key)) {
+                System.out.println("❌ Short key already exists!");
+                continue;
+            }
+
+            urlMap.put(key, originalURL);
+
+            String tinyURL = "http://localhost:8000/" + key;
+
+            System.out.println("✅ TinyURL Created:");
+            System.out.println("👉 " + tinyURL);
+            System.out.println("➡ Copy and paste this link in browser.");
+        }
+    }
+
+    static class RedirectHandler implements HttpHandler {
+
+        public void handle(HttpExchange exchange) throws IOException {
+
+            String path = exchange.getRequestURI().getPath().substring(1);
+
+            if (urlMap.containsKey(path)) {
+
+                String originalURL = urlMap.get(path);
+
+                exchange.getResponseHeaders().add("Location", originalURL);
+                exchange.sendResponseHeaders(302, -1);
+
+            } else {
+
+                String response = "❌ TinyURL not found";
+
+                exchange.sendResponseHeaders(200, response.length());
+                OutputStream os = exchange.getResponseBody();
+                os.write(response.getBytes());
+                os.close();
+            }
+        }
+    }
+}
